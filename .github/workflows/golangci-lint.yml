@@ -30,4 +30,6 @@ jobs:
           go-version: ${{ matrix.go }}
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest # v1.x is built with Go 1.24 and rejects go 1.25 modules
