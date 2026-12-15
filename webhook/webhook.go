@@ -74,7 +74,8 @@ func NewGeneric(webhookURL string, body BodyFunc) (Notifier, error) {
 		return nil, errors.New("webhook: invalid URL")
 	}
 	// The URL is a secret: plain http would leak it, except to a local test server.
-	if u.Scheme != "https" && !(u.Scheme == "http" && isLocal(u.Hostname())) {
+	secure := u.Scheme == "https" || (u.Scheme == "http" && isLocal(u.Hostname()))
+	if !secure {
 		return nil, errors.New("webhook: URL must use https")
 	}
 	return &notifier{url: webhookURL, body: body, client: defaultClient}, nil
@@ -224,7 +225,7 @@ func (n *notifier) Notify(ctx context.Context, m Message) error {
 		}
 		return fmt.Errorf("webhook: send: %w", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		snippet, _ := io.ReadAll(io.LimitReader(res.Body, 512))
