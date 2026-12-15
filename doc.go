@@ -29,5 +29,8 @@
 //		WithAttachment("invoice.pdf", "application/pdf", pdf)
 //	err := goat.Send(msg)
 //
+// For chat notifications (Discord, Slack, Microsoft Teams, Google Chat, or any
+// JSON webhook), see the github.com/Zapharaos/go-at/webhook subpackage.
+//
 // For more details, see README.md.
 package goat

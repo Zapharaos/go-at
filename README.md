@@ -20,6 +20,7 @@ Go library for streamlining email delivery with templating capabilities.
 - **Templating**: Create dynamic content using Go's template syntax
 - **Styling**: Add styles through your template definitions
 - **Attachments**: Attach files such as PDFs or calendar invites, including inline images
+- **Chat webhooks**: Post notifications to Discord, Slack, Microsoft Teams, Google Chat or any JSON webhook (`webhook` package, standard library only)
 
 ## Installation
 
@@ -121,6 +122,72 @@ service := goat.NewBrevoService(
 )
 restore := goat.SetSenderService(service)
 defer restore()
+```
+
+### Chat notifications via webhooks
+
+The `webhook` subpackage posts messages to chat incoming webhooks. It is
+independent from the email API and uses only the standard library.
+
+Every service implements the same interface, so your code can depend on it and
+swap services freely:
+
+```go
+type Notifier interface {
+    Notify(ctx context.Context, m webhook.Message) error
+}
+
+type Message struct {
+    Title string // optional, shown in bold (a heading in Teams)
+    Text  string // required
+}
+```
+
+| Constructor | Service | Returns | Custom sender name / picture |
+|---|---|---|---|
+| `NewDiscord` | Discord | `*Discord` | `WithUsername`, `WithAvatarURL` |
+| `NewSlack` | Slack, Mattermost, Rocket.Chat | `*Slack` | `WithUsername`, `WithIconURL` (legacy Slack webhooks only; Slack-app webhooks use the app's identity) |
+| `NewTeams` | Microsoft Teams (Workflows URL) | `Notifier` | not supported; set in the workflow |
+| `NewGoogleChat` | Google Chat | `Notifier` | not supported; set on the webhook |
+| `NewGeneric` | any JSON endpoint (ntfy, custom) | `Notifier` | build it into your payload |
+
+Options exist only on the services that honor them, so an unsupported option
+cannot be set by mistake.
+
+```go
+import "github.com/Zapharaos/go-at/webhook"
+
+d, err := webhook.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL"))
+if err != nil {
+    log.Fatal(err)
+}
+d.WithUsername("Deploy Bot").WithAvatarURL("https://example.com/bot.png") // optional; PNG/JPG/GIF, not SVG
+
+err = d.Notify(ctx, webhook.Message{Title: "Deploy", Text: "v1.2.0 is live"})
+```
+
+Any other service that takes a JSON POST works with `NewGeneric`:
+
+```go
+n, err := webhook.NewGeneric(url, func(m webhook.Message) any {
+    return map[string]string{"title": m.Title, "message": m.Text}
+})
+```
+
+Good to know:
+
+- Webhook URLs are secrets: constructors reject non-`https` URLs (except `http`
+  on localhost, for tests), and errors never contain the URL.
+- A non-2xx response is returned as an error with the status code and the start
+  of the response body (e.g. Discord's `Invalid Webhook Token`).
+- Requests time out after 10 seconds; pass a context with a deadline for a shorter limit.
+- Discord rejects messages over 2000 characters.
+- Set the `With*` options before sharing a notifier between goroutines.
+
+To run the live Discord test against a real channel (skipped by default):
+
+```bash
+GOAT_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/... go test ./webhook -run Live -v
 ```
 
 ## Development
